@@ -23,6 +23,11 @@ jobs:
 
     - name: Build binaries
       run: sh release-binaries.sh
+
+    - name: Check that every filter has a binary
+      run: |
+        ls -l wasm-filters
+        test "$(ls wasm-filters/*_bg.wasm | wc -l)" -eq "$(git ls-files '*Cargo.toml' | wc -l)"
     
     # the below step will take place only when there is a release
     - name: Upload wasm binaries to the latest made release
