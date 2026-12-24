@@ -1,0 +1,3 @@
+# The proxy-wasm host functions are provided by Envoy when the filter is loaded.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=--allow-undefined"]

@@ -1,11 +1,6 @@
-# check wether compiled with wasm-pack
-ifeq ($(shell test -e ./pkg/tcp_metrics_bg.wasm && echo -n y),y)
-	WASM_PATH=./pkg/tcp_metrics_bg.wasm
-endif
-
 # a small optimized binary without debug info, useful for releases
 build: clean
-	wasm-pack build --release
+	cargo build --target=wasm32-unknown-unknown --release
 
 build-unoptimized: clean
 	cargo +nightly build --target=wasm32-unknown-unknown --release 

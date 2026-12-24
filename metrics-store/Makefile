@@ -1,15 +1,7 @@
-# check wether compiled with wasm-pack
-ifeq ($(shell test -e ./metrics-collector/pkg/metrics_collector_bg.wasm && echo -n y),y)
-	METRICS_COLLECTOR_WASM=./metrics_collector/pkg/metrics_collector_bg.wasm
-endif
-ifeq ($(shell test -e ./singleton-queue/pkg/singleton_queue_bg.wasm && echo -n y),y)
-	SINGLETON_QUEUE_WASM=./singleton-queue/pkg/singleton_queue_bg.wasm
-endif
-
 # a small optimized binary without debug info, useful for releases
 build: clean
-	cd singleton-queue && wasm-pack build --release
-	cd metrics-collector && wasm-pack build --release
+	cd singleton-queue && cargo build --target=wasm32-unknown-unknown --release
+	cd metrics-collector && cargo build --target=wasm32-unknown-unknown --release
 
 build-unoptimized: clean
 	cd metrics-collector; \
