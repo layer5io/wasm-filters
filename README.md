@@ -73,8 +73,6 @@ If you're on a *nix system (Unix, Linux, MacOS), in the project root directory, 
 ```bash
 make rust-toolchain
 ```
-This will also install wasm-pack for you.
-Also, take a look at [installing wasm-pack](https://rustwasm.github.io/wasm-pack/installer/) for OS other than *nix.
 
 ## Upstream
 
