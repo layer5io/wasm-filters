@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 // We need to make sure a HTTP root context is created and initialized when the filter is initialized.
 // The _start() function initialises this root context
+#[cfg(not(test))]
 #[no_mangle]
 pub fn _start() {
     proxy_wasm::set_log_level(LogLevel::Info);
@@ -141,30 +142,16 @@ impl HttpContext for UpstreamCall {
             //    .ok();
             
             //TODO: handle different types passed to json(modify config?)
-            let b64_headers=base64::decode(h).unwrap();
-            let b64_payload=base64::decode(p).unwrap();
-            
-            //proxy_wasm::hostcalls::log(LogLevel::Critical, format!("h64: {:?},p64:{:?}",b64_headers,b64_payload).as_str())
-            //    .ok();
-            
-            jwt.headers = serde_json::from_slice(&b64_headers).unwrap();
-            jwt.payload = serde_json::from_slice(&b64_payload).unwrap();
+            jwt.headers = decode_jwt_segment(h).unwrap();
+            jwt.payload = decode_jwt_segment(p).unwrap();
 
             //proxy_wasm::hostcalls::log(LogLevel::Critical, format!("Jwt: {:?}",jwt).as_str())
             //    .ok();
 
             jwt.modify_jwt(&self.config_jwt);
 
-            let mut b64_header = base64::encode(serde_json::to_string(&jwt.headers).unwrap());
-            let mut b64_payload = base64::encode(serde_json::to_string(&jwt.payload).unwrap());
-
-            b64_header.pop();
-            b64_header.pop();
-            b64_payload.pop();
-            b64_payload.pop();
-
-            split_jwt[0] = b64_header; 
-            split_jwt[1] = b64_payload;
+            split_jwt[0] = encode_jwt_segment(&jwt.headers).unwrap();
+            split_jwt[1] = encode_jwt_segment(&jwt.payload).unwrap();
             let new_jwt = split_jwt.join(".");            
             
             self.set_http_request_header("Authorization", Some(new_jwt.as_str()));
@@ -233,5 +220,63 @@ impl<'a> RootContext for UpstreamCallRoot {
 
     fn get_type(&self) -> Option<ContextType> {
         Some(ContextType::HttpContext)
+    }
+}
+
+fn decode_jwt_segment(segment: &str) -> Result<HashMap<String, String>, String> {
+    let bytes = base64::decode_config(segment, base64::URL_SAFE_NO_PAD)
+        .map_err(|e| e.to_string())?;
+    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+}
+
+fn encode_jwt_segment(map: &HashMap<String, String>) -> Result<String, String> {
+    let json = serde_json::to_string(map).map_err(|e| e.to_string())?;
+    Ok(base64::encode_config(json, base64::URL_SAFE_NO_PAD))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encode_and_decode_jwt_segment_all_lengths_mod_3() {
+        // Empty map: "{}" (len 2, 2 % 3 == 2 -> 1 '=' padding char in standard base64)
+        let empty: HashMap<String, String> = HashMap::new();
+        let encoded_empty = encode_jwt_segment(&empty).unwrap();
+        assert!(!encoded_empty.contains('='));
+        assert_eq!(decode_jwt_segment(&encoded_empty).unwrap(), empty);
+
+        // len % 3 == 0: "{\"a\":\"1234\"}" (12 bytes -> 0 '=' padding chars)
+        let mut mod0 = HashMap::new();
+        mod0.insert("a".to_string(), "1234".to_string());
+        let encoded_mod0 = encode_jwt_segment(&mod0).unwrap();
+        assert!(!encoded_mod0.contains('='));
+        assert_eq!(decode_jwt_segment(&encoded_mod0).unwrap(), mod0);
+
+        // len % 3 == 1: "{\"a\":\"12345\"}" (13 bytes -> 2 '=' padding chars)
+        let mut mod1 = HashMap::new();
+        mod1.insert("a".to_string(), "12345".to_string());
+        let encoded_mod1 = encode_jwt_segment(&mod1).unwrap();
+        assert!(!encoded_mod1.contains('='));
+        assert_eq!(decode_jwt_segment(&encoded_mod1).unwrap(), mod1);
+
+        // len % 3 == 2: "{\"a\":\"123456\"}" (14 bytes -> 1 '=' padding char)
+        let mut mod2 = HashMap::new();
+        mod2.insert("a".to_string(), "123456".to_string());
+        let encoded_mod2 = encode_jwt_segment(&mod2).unwrap();
+        assert!(!encoded_mod2.contains('='));
+        assert_eq!(decode_jwt_segment(&encoded_mod2).unwrap(), mod2);
+    }
+
+    #[test]
+    fn encode_and_decode_jwt_segment_url_safe_chars() {
+        // Characters that produce '+' or '/' in standard base64 must use '-' and '_' in base64url
+        let mut map = HashMap::new();
+        map.insert("k".to_string(), ">>>???".to_string());
+        let encoded = encode_jwt_segment(&map).unwrap();
+        assert!(!encoded.contains('+'));
+        assert!(!encoded.contains('/'));
+        assert!(!encoded.contains('='));
+        assert_eq!(decode_jwt_segment(&encoded).unwrap(), map);
     }
 }
