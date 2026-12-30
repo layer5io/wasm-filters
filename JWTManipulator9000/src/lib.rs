@@ -243,6 +243,7 @@ mod tests {
         // Empty map: "{}" (len 2, 2 % 3 == 2 -> 1 '=' padding char in standard base64)
         let empty: HashMap<String, String> = HashMap::new();
         let encoded_empty = encode_jwt_segment(&empty).unwrap();
+        assert_eq!(encoded_empty, "e30");
         assert!(!encoded_empty.contains('='));
         assert_eq!(decode_jwt_segment(&encoded_empty).unwrap(), empty);
 
@@ -278,5 +279,12 @@ mod tests {
         assert!(!encoded.contains('/'));
         assert!(!encoded.contains('='));
         assert_eq!(decode_jwt_segment(&encoded).unwrap(), map);
+    }
+
+    #[test]
+    fn decode_jwt_segment_accepts_padded_input() {
+        // base64 0.13's URL_SAFE_NO_PAD still accepts trailing '=' padding on decode
+        let expected: HashMap<String, String> = HashMap::new();
+        assert_eq!(decode_jwt_segment("e30=").unwrap(), expected);
     }
 }
